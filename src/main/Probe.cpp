@@ -6,6 +6,7 @@
 //  不做任何修改、不注入、不结束任何进程 —— 排障用的“只读体检”。
 // =============================================================================
 #include "Core.h"
+#include "NetClean.h"
 #include "Unlock.h"
 
 namespace ct {
@@ -45,6 +46,15 @@ int RunProbe() {
     P(L"时间       : %s", NowStamp().c_str());
     P(L"自身路径   : %s", GetExePath().c_str());
     P(L"管理员权限 : %s", IsElevated() ? L"是" : L"否（部分能力不可用）");
+    {
+        std::wstring peers;
+        for (const wchar_t* n : { L"JiYuTrainer.exe", L"LtsTrainer.exe" }) {
+            if (EnumPidsByName(n).empty()) continue;
+            if (!peers.empty()) peers += L"、";
+            peers += n;
+        }
+        P(L"同类工具   : %s", peers.empty() ? L"未运行（极域可交给 JiYuTrainer 并行）" : peers.c_str());
+    }
 
     Locator loc;
     loc.Refresh(true);
@@ -315,6 +325,17 @@ int RunNetProbe() {
         P(L"  限制执行器 mmcLimitConsole：%s", total ? L"正在运行" : L"未运行");
     }
 
+    {
+        NetCleanResult nc = NetCleanVendorFilters(true, false);
+        if (nc.ran) {
+            P(L"  厂商 WFP 过滤器：%d 条%s%s%s", nc.matched,
+              nc.detail.empty() ? L"" : L"（", nc.detail.empty() ? L"" : nc.detail.c_str(),
+              nc.detail.empty() ? L"" : L"）");
+        } else {
+            P(L"  厂商 WFP 过滤器：无法枚举（%s）", nc.detail.c_str());
+        }
+    }
+
     P(L"");
     P(L"判读方法：");
     P(L"  * 出站默认=阻止，或出现大量 Block(Out) 规则  -> 是防火墙");
@@ -518,6 +539,314 @@ int RunWinList() {
                 ReadConsoleW(in, &ch, 1, &n, nullptr);
             }
         }
+    }
+    return 0;
+}
+
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  --netclean / --killst / --restartst / --locate
+//  对应 LtsTrainer 的 -killst 与「指定位置」，做成一次性命令行动作。
+// ─────────────────────────────────────────────────────────────────────────────
+namespace {
+
+void CmdConsole(bool* own) {
+    *own = false;
+    if (!AttachConsole(ATTACH_PARENT_PROCESS)) *own = AllocConsole() != FALSE;
+    g_out = GetStdHandle(STD_OUTPUT_HANDLE);
+    SetConsoleOutputCP(CP_UTF8);
+}
+
+void CmdWait() {
+    HANDLE in = GetStdHandle(STD_INPUT_HANDLE);
+    DWORD mode = 0;
+    if (in == INVALID_HANDLE_VALUE || !GetConsoleMode(in, &mode)) return;
+    P(L"按回车键关闭…");
+    wchar_t ch;
+    DWORD n = 0;
+    ReadConsoleW(in, &ch, 1, &n, nullptr);
+}
+
+} // namespace
+
+int RunNetClean() {
+    bool own = false;
+    CmdConsole(&own);
+
+    P(L"");
+    P(L"CloudTrainer %s  WFP 过滤器清理", kAppVersion);
+    P(L"==================================================================");
+
+    NetCleanResult r = NetCleanVendorFilters(false, false);
+    if (!r.ran) {
+        P(L"无法打开 WFP 引擎：%s", r.detail.c_str());
+        P(L"（这一步需要管理员权限）");
+    } else {
+        P(L"已删除厂商过滤器：%d 条", r.matched);
+        P(L"命中子层：%d 个", r.subLayers);
+        if (!r.detail.empty()) P(L"命中项：%s", r.detail.c_str());
+        if (r.matched == 0) P(L"没有匹配到厂商过滤器，说明当前没有已下发的网络限制。");
+    }
+
+    if (own) CmdWait();
+    return 0;
+}
+
+int RunKillStudentCmd() {
+    bool own = false;
+    CmdConsole(&own);
+
+    const int n = KillStudentClient(true);
+    P(L"已结束学生端进程：%d 个", n);
+    if (n == 0) P(L"（没有找到正在运行的 Student.exe 或它的子进程）");
+
+    if (own) CmdWait();
+    return 0;
+}
+
+int RunRestartStudentCmd() {
+    bool own = false;
+    CmdConsole(&own);
+
+    Locator loc;
+    std::wstring dir;
+    if (!loc.FindInstallDir(&dir, true)) {
+        P(L"没有找到学生端安装目录，请先运行 --locate <目录>");
+        if (own) CmdWait();
+        return 2;
+    }
+
+    const int n = KillStudentClient(true);
+    P(L"已结束 %d 个进程，等待 600 ms 后重启…", n);
+    Sleep(600);
+
+    DWORD err = 0;
+    if (StartStudentClient(dir, &err)) {
+        P(L"已重新启动：%s\\%s", dir.c_str(), target::kProcStudent);
+    } else {
+        P(L"启动失败 err=%lu（目录：%s）", err, dir.c_str());
+    }
+
+    if (own) CmdWait();
+    return 0;
+}
+
+int RunLocateStudentCmd(const wchar_t* d) {
+    bool own = false;
+    CmdConsole(&own);
+
+    if (!d || !*d) {
+        P(L"用法：CloudTrainer.exe --locate \"C:\\Program Files (x86)\\Lenovo\\...\"");
+        if (own) CmdWait();
+        return 2;
+    }
+
+    std::wstring dir = d;
+    while (!dir.empty() && (dir.back() == L'\\' || dir.back() == L'/')) dir.pop_back();
+
+    std::wstring exe = dir + L"\\" + target::kProcStudent;
+    if (GetFileAttributesW(exe.c_str()) == INVALID_FILE_ATTRIBUTES) {
+        P(L"这个目录里没有 Student.exe：%s", dir.c_str());
+        if (own) CmdWait();
+        return 3;
+    }
+
+    const std::wstring ini = GetDataDir() + L"\\config.ini";
+    Settings cfg;
+    cfg.Load(ini);
+    cfg.installDirHint = dir;
+    cfg.Save(ini);
+    P(L"已写入配置：%s", ini.c_str());
+    P(L"installDir=%s", dir.c_str());
+
+    if (own) CmdWait();
+    return 0;
+}
+
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  --bugreport：把排障需要的东西打成一份 txt，省得来回问
+// ─────────────────────────────────────────────────────────────────────────────
+namespace {
+
+std::wstring ReadTextUtf8(const std::wstring& path, size_t maxBytes = 256 * 1024) {
+    HANDLE h = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                           nullptr, OPEN_EXISTING, 0, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return L"";
+
+    LARGE_INTEGER sz{};
+    if (!GetFileSizeEx(h, &sz) || sz.QuadPart <= 0) { CloseHandle(h); return L""; }
+
+    size_t want = static_cast<size_t>(sz.QuadPart);
+    if (want > maxBytes) want = maxBytes;
+    std::string buf(want, 0);
+    DWORD got = 0;
+    ReadFile(h, &buf[0], static_cast<DWORD>(buf.size()), &got, nullptr);
+    CloseHandle(h);
+    buf.resize(got);
+
+    if (buf.size() >= 3 &&
+        static_cast<unsigned char>(buf[0]) == 0xEF &&
+        static_cast<unsigned char>(buf[1]) == 0xBB &&
+        static_cast<unsigned char>(buf[2]) == 0xBF) {
+        buf.erase(0, 3);
+    }
+    return Utf8ToWide(buf);
+}
+
+std::wstring TailLines(const std::wstring& text, size_t maxLines) {
+    if (text.empty()) return L"";
+    std::vector<std::wstring> lines;
+    size_t start = 0;
+    while (start < text.size()) {
+        size_t nl = text.find(L'\n', start);
+        if (nl == std::wstring::npos) { lines.push_back(text.substr(start)); break; }
+        std::wstring one = text.substr(start, nl - start);
+        if (!one.empty() && one.back() == L'\r') one.pop_back();
+        lines.push_back(one);
+        start = nl + 1;
+    }
+    const size_t from = lines.size() > maxLines ? lines.size() - maxLines : 0;
+    std::wstring out;
+    for (size_t i = from; i < lines.size(); ++i) {
+        out += lines[i];
+        out += L"\r\n";
+    }
+    return out;
+}
+
+std::wstring OsText() {
+    struct Osvi {
+        ULONG size, major, minor, build, platform;
+        WCHAR csd[128];
+    } v{};
+    v.size = sizeof(v);
+
+    HMODULE n = GetModuleHandleW(L"ntdll.dll");
+    auto fn = n ? reinterpret_cast<LONG(WINAPI*)(void*)>(GetProcAddress(n, "RtlGetVersion")) : nullptr;
+    if (fn) fn(&v);
+
+    BOOL wow = FALSE;
+    IsWow64Process(GetCurrentProcess(), &wow);
+    return Fmt(L"Windows %lu.%lu.%lu（%s）", v.major, v.minor, v.build, wow ? L"64 位系统" : L"32 位系统");
+}
+
+} // namespace
+
+int RunBugReport() {
+    const std::wstring dataDir = GetDataDir();
+    const std::wstring iniPath = dataDir + L"\\config.ini";
+
+    SYSTEMTIME st{};
+    GetLocalTime(&st);
+    const std::wstring stamp = Fmt(L"%04d%02d%02d-%02d%02d%02d",
+                                   st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
+    const std::wstring outPath = dataDir + L"\\CloudTrainer-report-" + stamp + L".txt";
+
+    Settings cfg;
+    cfg.Load(iniPath);
+
+    Locator loc;
+    loc.Refresh(true);
+    std::wstring installDir;
+    loc.FindInstallDir(&installDir, true);
+
+    VersionGuard ver;
+    ver.SetStrict(cfg.strictVersion);
+    ver.Evaluate(installDir);
+
+    std::wstring r;
+    auto add = [&](const wchar_t* fmt, ...) {
+        wchar_t buf[1024];
+        va_list ap;
+        va_start(ap, fmt);
+        _vsnwprintf(buf, 1023, fmt, ap);
+        buf[1023] = 0;
+        va_end(ap);
+        r += buf;
+        r += L"\r\n";
+    };
+
+    add(L"CloudTrainer %s 问题报告", kAppVersion);
+    add(L"生成时间：%s", NowStamp().c_str());
+    add(L"程序路径：%s", GetExePath().c_str());
+    add(L"数据目录：%s", dataDir.c_str());
+    add(L"系统：%s", OsText().c_str());
+    add(L"权限：%s", IsElevated() ? L"管理员" : L"普通用户（能力受限）");
+    add(L"安装目录：%s", installDir.empty() ? L"(未找到)" : installDir.c_str());
+    add(L"版本判定：%s（%s）", EnvLevelName(ver.Level()), ver.Detail().c_str());
+    add(L"");
+
+    add(L"── 进程 ──────────────────────────────────────────────");
+    const wchar_t* kProcs[] = {
+        target::kProcStudent, target::kProcMultiRender, target::kProcMulti,
+        target::kProcBlackSilent, target::kProcPDelKeyB, target::kProcProtect,
+        target::kProcStartup, nullptr,
+    };
+    for (int i = 0; kProcs[i]; ++i) {
+        const std::vector<DWORD> pids = loc.PidsByExe(kProcs[i]);
+        if (pids.empty()) {
+            add(L"  %-20s -", kProcs[i]);
+        } else {
+            for (DWORD pid : pids) {
+                add(L"  %-20s pid=%-6lu %s", kProcs[i], pid, loc.ImagePath(pid).c_str());
+            }
+        }
+    }
+    add(L"");
+
+    add(L"── 模块 ──────────────────────────────────────────────");
+    add(L"  %-20s %d 个进程", target::kModStudentLogic,
+        static_cast<int>(loc.PidsWithModule(target::kModStudentLogic, true).size()));
+    add(L"  %-20s %d 个进程", target::kModHookLib,
+        static_cast<int>(loc.PidsWithModule(target::kModHookLib, true).size()));
+
+    {
+        NetCleanResult nc = NetCleanVendorFilters(true, false);
+        if (nc.ran) add(L"  厂商 WFP 过滤器       %d 条", nc.matched);
+        else add(L"  厂商 WFP 过滤器       无法枚举（%s）", nc.detail.c_str());
+    }
+    add(L"");
+
+    add(L"── 配置 ──────────────────────────────────────────────");
+    std::wstring ini = ReadTextUtf8(iniPath);
+    if (ini.empty()) add(L"(读不到 %s)", iniPath.c_str());
+    else r += ini + L"\r\n";
+    add(L"");
+
+    add(L"── 日志（最后 120 行）────────────────────────────────");
+    const std::wstring todayLog = dataDir + Fmt(L"\\CloudTrainer-%04d%02d%02d.log",
+                                                st.wYear, st.wMonth, st.wDay);
+    const std::wstring logText = ReadTextUtf8(todayLog, 2 * 1024 * 1024);
+    const std::wstring tail = TailLines(logText, 120);
+    if (tail.empty()) add(L"(今天还没有日志)");
+    else r += tail;
+
+    // UTF-8 + BOM：记事本 / VS Code 都不会认错编码
+    std::string u8 = WideToUtf8(r);
+    HANDLE h = CreateFileW(outPath.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
+    if (h == INVALID_HANDLE_VALUE) {
+        MessageBoxW(nullptr, L"写报告失败：没有权限创建文件。", L"CloudTrainer",
+                    MB_ICONERROR | MB_OK);
+        return 1;
+    }
+    const unsigned char bom[3] = { 0xEF, 0xBB, 0xBF };
+    DWORD wrote = 0;
+    WriteFile(h, bom, 3, &wrote, nullptr);
+    WriteFile(h, u8.data(), static_cast<DWORD>(u8.size()), &wrote, nullptr);
+    CloseHandle(h);
+
+    const bool fromConsole = AttachConsole(ATTACH_PARENT_PROCESS) != FALSE;
+    if (fromConsole) {
+        const std::string line = WideToUtf8(L"报告已生成：" + outPath + L"\r\n");
+        HANDLE o = GetStdHandle(STD_OUTPUT_HANDLE);
+        DWORD w = 0;
+        if (o != INVALID_HANDLE_VALUE) WriteFile(o, line.data(), static_cast<DWORD>(line.size()), &w, nullptr);
+    } else {
+        std::wstring arg = L"/select,\"" + outPath + L"\"";
+        ShellExecuteW(nullptr, L"open", L"explorer.exe", arg.c_str(), nullptr, SW_SHOWNORMAL);
+        MessageBoxW(nullptr, (L"报告已生成：\r\n" + outPath + L"\r\n\r\n把它发给开发者即可。").c_str(),
+                    L"CloudTrainer", MB_ICONINFORMATION | MB_OK);
     }
     return 0;
 }

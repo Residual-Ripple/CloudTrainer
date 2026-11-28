@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>CloudTrainer 双目标 — 方案一 双栏</title>
+<link rel="stylesheet" href="ui.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M12 3.2 19 6v5.6c0 4.2-2.9 7.6-7 9.2-4.1-1.6-7-5-7-9.2V6l7-2.8Z"/><path d="m9 11.8 2.1 2.1 4-4.1"/>
+  </symbol>
+  <symbol id="i-screen" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="3" y="4.5" width="18" height="12.5" rx="2"/><path d="M9 21h6M12 17v4"/>
+  </symbol>
+  <symbol id="i-screenoff" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="3" y="4.5" width="18" height="12.5" rx="2"/><path d="M9 21h6M12 17v4"/><path d="M4.6 4.4 19.4 19.6"/>
+  </symbol>
+  <symbol id="i-keys" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6.5 10h.01M10 10h.01M13.5 10h.01M17 10h.01M8 14h8"/>
+  </symbol>
+  <symbol id="i-mouse" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="7" y="3" width="10" height="18" rx="5"/><path d="M12 7.2v3.6"/>
+  </symbol>
+  <symbol id="i-xcircle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="12" cy="12" r="8.5"/><path d="m9.4 9.4 5.2 5.2M14.6 9.4l-5.2 5.2"/>
+  </symbol>
+  <symbol id="i-winclose" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="3.2" y="5" width="17.6" height="14" rx="2"/><path d="m9.9 10 4.2 4.2M14.1 10 9.9 14.2"/>
+  </symbol>
+  <symbol id="i-term" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="3" y="4.5" width="18" height="15" rx="2"/><path d="m7 10 2.6 2.4L7 14.8M12.5 15h4.5"/>
+  </symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M4 6h3M12 6h8"/><circle cx="9.5" cy="6" r="2.2"/>
+    <path d="M4 12h9M17 12h3"/><circle cx="14.5" cy="12" r="2.2"/>
+    <path d="M4 18h1M9 18h11"/><circle cx="7" cy="18" r="2.2"/>
+  </symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="1.6" fill="currentColor"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8.6 6.3 17 12l-8.4 5.7V6.3Z" fill="currentColor"/></symbol>
+  <symbol id="i-min" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 12h12"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M19.4 12a7.4 7.4 0 1 1-2.1-5.2"/><path d="M19.6 4.7v4.1h-4.1"/>
+  </symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M9.2 10.2H5.6V6.6"/><path d="M5.9 9.9a7.2 7.2 0 1 1-.3 5"/>
+  </symbol>
+</svg>
+
+<div class="stage">
+  <div class="win win-a">
+    <div class="panels">
+
+      <!-- 极域 -->
+      <section class="panel">
+        <header class="hero green">
+          <span class="ring"><svg><use href="#i-shield"/></svg></span>
+          <div class="id">
+            <h1>极域电子教室</h1>
+            <p>防护中，已注入 3 个进程</p>
+          </div>
+          <div class="meta">已拦 18 次</div>
+        </header>
+
+        <div class="actions">
+          <button class="btn btn-run"><svg><use href="#i-stop"/></svg>停止</button>
+          <button class="btn btn-ghost"><svg><use href="#i-gear"/></svg>控制台和设置</button>
+        </div>
+
+        <ul class="rows">
+          <li class="row"><span class="ico"><svg><use href="#i-screen"/></svg></span><span class="nm">广播窗口化</span><span class="st">已接管 1 个窗口</span><span class="sw on"><i></i></span></li>
+          <li class="row"><span class="ico"><svg><use href="#i-screenoff"/></svg></span><span class="nm">黑屏压制</span><span class="st">已压制 4 次</span><span class="sw on"><i></i></span></li>
+          <li class="row"><span class="ico"><svg><use href="#i-keys"/></svg></span><span class="nm">解除键盘锁</span><span class="st">已解除 2 次</span><span class="sw on"><i></i></span></li>
+          <li class="row"><span class="ico"><svg><use href="#i-mouse"/></svg></span><span class="nm">解除鼠标锁</span><span class="st">外部 3 / 进程内 1</span><span class="sw on"><i></i></span></li>
+          <li class="row"><span class="ico"><svg><use href="#i-xcircle"/></svg></span><span class="nm">拦截结束</span><span class="st">已拦 18 次</span><span class="sw on"><i></i></span></li>
+          <li class="row"><span class="ico"><svg><use href="#i-winclose"/></svg></span><span class="nm">拦截关窗</span><span class="st">已拦 2 次</span><span class="sw on"><i></i></span></li>
+          <li class="row off"><span class="ico"><svg><use href="#i-term"/></svg></span><span class="nm">命令闸门</span><span class="st">已关闭</span><span class="sw"><i></i></span></li>
+        </ul>
+      </section>
+
+      <!-- 联想 -->
+      <section class="panel">
+        <header class="hero green">
+          <span class="ring"><svg><use href="#i-shield"/></svg></span>
+          <div class="id">
+            <h1>联想电子教室</h1>
+            <p>防护中，已注入 4 个进程</p>
+          </div>
+          <div class="meta">已拦 24 次</div>
+        </header>
+
+        <div class="actions">
+          <button class="btn btn-run"><svg><use href="#i-stop"/></svg>停止</button>
+          <button class="btn btn-ghost"><svg><use href="#i-gear"/></svg>控制台和设置</button>
+        </div>
+
+        <ul class="rows">
+          <li class="row"><span class="ico"><svg><use href="#i-screen"/></svg></span><span class="nm">广播窗口化</span><span class="st">已接管 1 个窗口</span><span class="sw on"><i></i></span></li>
+          <li class="row"><span class="ico"><svg><use href="#i-screenoff"/></svg></span><span class="nm">黑屏压制</span><span class="st">未触发</span><span class="sw on"><i></i></span></li>
+          <li class="row"><span class="ico"><svg><use href="#i-keys"/></svg></span><span class="nm">解除键盘锁</span><span class="st">已解除 1 次</span><span class="sw on"><i></i></span></li>
+          <li class="row"><span class="ico"><svg><use href="#i-mouse"/></svg></span><span class="nm">解除鼠标锁</span><span class="st">外部 2 / 进程内 0</span><span class="sw on"><i></i></span></li>
+          <li class="row"><span class="ico"><svg><use href="#i-xcircle"/></svg></span><span class="nm">拦截结束</span><span class="st">已拦 24 次</span><span class="sw on"><i></i></span></li>
+          <li class="row"><span class="ico"><svg><use href="#i-winclose"/></svg></span><span class="nm">拦截关窗</span><span class="st">已拦 5 次</span><span class="sw on"><i></i></span></li>
+          <li class="row"><span class="ico"><svg><use href="#i-term"/></svg></span><span class="nm">命令闸门</span><span class="st">已裁决 6 次</span><span class="sw on"><i></i></span></li>
+        </ul>
+      </section>
+
+    </div>
+
+    <div class="foot">
+      <button class="btn-restore"><svg><use href="#i-undo"/></svg>全部还原</button>
+      <span class="spacer"></span>
+      <span class="lnk"><svg><use href="#i-min"/></svg>最小化</span>
+      <span class="lnk"><svg><use href="#i-refresh"/></svg>刷新</span>
+      <span class="ver">v1.4.0</span>
+    </div>
+  </div>
+</div>
+</body>
+</html>

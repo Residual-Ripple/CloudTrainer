@@ -3,7 +3,7 @@
 > 把 [JiYuTrainer](https://github.com/imengyu/JiYuTrainer) 的**技术思路**，重新实现为针对
 > **联想电子教室（NeiCloud）**学生端的 Windows 工具。
 
-**版本** 1.4.0　·　**形态** 单文件 exe（x86、原生 Win32、无安装、无运行库依赖）　·　**系统** Windows 10+
+**版本** 1.5.1　·　**形态** 单文件 exe（x86、原生 Win32、无安装、无运行库依赖）　·　**系统** Windows 10+
 
 ---
 
@@ -31,7 +31,7 @@ CloudTrainer.exe --uipreview .\preview     # 输出 -window / -1x / -main / -deg
 | G3 | **解除键盘锁** | 结束 `PDelKeyB.exe`，全局钩子随线程退出即失效 |
 | G4 | **解除鼠标锁** | 外部投递 `WM_QUIT` + 进程内摘钩双通道，**后手启动**也能解开 |
 | G5 | **拦截结束请求** | 挡住“程序使用限制”对非白名单进程的清理 |
-| G6 | **命令闸门 / 网络限制** | 教师端远程命令在本机裁决；挡住“网络使用限制”下发 |
+| G6 | **命令闸门 / 网络限制** | 教师端远程命令在本机裁决；挡住“网络使用限制”下发，并**主动删除已下发的 WFP 过滤器** |
 | G7 | **紧急热键** | `Ctrl+Alt+F / H / D` |
 | G8 | **托盘常驻** | 托盘图标 + 状态窗 + 命令裁决窗 |
 | G9 | **单文件发行** | 载荷内嵌在 exe 尾部（CRC 校验），运行期读回 |
@@ -51,6 +51,13 @@ CloudTrainer.exe --uipreview .\preview     # 输出 -window / -1x / -main / -deg
 CloudTrainer.exe                启动（弹 UAC，托盘常驻）
 CloudTrainer.exe --probe        只读体检：安装目录 / 指纹比对 / 进程与 HookLib 宿主
 CloudTrainer.exe --winlist      只读体检：可见窗口列表 + 广播判定结果
+CloudTrainer.exe --netclean     一次性清理厂商已下发的 WFP 过滤器
+CloudTrainer.exe --killst       结束学生端（Student.exe 及其子进程）
+CloudTrainer.exe --restartst    结束后重新拉起学生端
+CloudTrainer.exe --locate <目录> 指定学生端安装目录（写入配置）
+CloudTrainer.exe --hidden      静默启动（只有托盘，不弹状态窗）
+CloudTrainer.exe --quit        退出正在运行的实例
+CloudTrainer.exe --bugreport   生成排障报告（系统/进程/配置/日志）
 CloudTrainer.exe --netprobe     只读体检：防火墙 / 代理 / Inspect 驱动 / 限制执行器
 CloudTrainer.exe --unlock       一次性解除键鼠锁（不建窗口，做完就退）
 CloudTrainer.exe --no-elevate   不提权运行（注入类能力自动降级）
@@ -58,6 +65,8 @@ CloudTrainer.exe --elevated     内部使用，提权重启时带上
 ```
 
 **建议以管理员运行**：G4 的进程内通道、G5、G6 需要管理员权限，普通权限下会自动降级（窗口/黑屏/键鼠仍可用）。
+
+托盘菜单里还有「结束学生端 / 重启学生端 / 指定学生端位置…」，对应上面后三条命令。
 
 第一次建议先跑 `--probe`，确认指纹与你的版本一致。广播异常时先跑 `--winlist`：
 它能直接区分“没认出广播窗口”和“广播根本没创建”。
@@ -70,7 +79,20 @@ CloudTrainer.exe --elevated     内部使用，提权重启时带上
 | `Ctrl+Alt+H` | 全部还原：**3 秒内按两次**才执行 |
 | `Ctrl+Alt+D` | 显示 / 隐藏状态窗口 |
 
-### 配置
+### 与 JiYuTrainer 并行
+
+本工具只负责联想。极域那一侧交给 JiYuTrainer，两者可以同时运行：
+
+| 场景 | 组合 |
+|---|---|
+| 只有联想 | CloudTrainer 单开 |
+| 只有极域 | JiYuTrainer 单开 |
+| 两套都装了 | CloudTrainer + JiYuTrainer 同时跑 |
+
+实例名、窗口类、热键都是独立的，不会互相顶掉；本工具的 DACL 保护还会顺带给同类工具加一层
+「禁止结束」，教师端批量清场时杀不掉。`--probe` 里有一行「同类工具」可以直接看到谁在跑。
+
+## 配置
 
 `%LOCALAPPDATA%\CloudTrainer\config.ini`，改完重启生效；托盘里也能随时切换。
 
@@ -89,6 +111,8 @@ CloudTrainer.exe --elevated     内部使用，提权重启时带上
 | `netGuard` | 1 | 拒绝访问 `\\.\Inspect` 设备并拦截其 IOCTL |
 | `netKillLimit` | 1 | 发现 `mmcLimitConsole` 直接结束 |
 | `netStopDriver` | 0 | 额外停掉 `Inspect` 驱动服务（更彻底，默认关） |
+| `netCleanFilters` | 1 | 主动删除厂商**已下发**的 WFP 过滤器 |
+| `netCleanInterval` | 10 | 清理间隔（秒，5~600） |
 | `autoInject` | 1 | 自动注入目标进程 |
 | `strictVersion` | 0 | 1 = 指纹不匹配就降只读 |
 | `installDir` | 空 | 非默认安装路径时手工指定 |
@@ -113,7 +137,8 @@ CloudTrainer.exe --elevated     内部使用，提权重启时带上
   `CreateFile` / `DeviceIoControl`；主程序与载荷通过共享内存通信。
 - **网络限制**：拒绝打开 `\\.\Inspect`、拒绝其 IOCTL，并清理 `mmcLimitConsole` 执行器。
 
-实现细节与逆向证据见 [docs/MECHANISM.md](docs/MECHANISM.md)、[docs/IMPLEMENTATION.md](docs/IMPLEMENTATION.md)。
+实现细节与逆向证据见 [docs/MECHANISM.md](docs/MECHANISM.md)、[docs/IMPLEMENTATION.md](docs/IMPLEMENTATION.md)；
+与 LtsTrainer（`lxtctrainer/`）的逐项对照见 [docs/COMPARISON-lxtctrainer.md](docs/COMPARISON-lxtctrainer.md)。
 
 ---
 
@@ -133,7 +158,8 @@ CloudTrainer/
 │  │  ├─ Reflect.*              反射加载器
 │  │  ├─ Inject.cpp             会话管理与注入线程
 │  │  ├─ Ui / UiTheme           GDI+ 界面与托盘
-│  │  ├─ Probe.cpp              --probe / --netprobe / --unlock / --winlist
+│  │  ├─ NetClean.cpp           WFP 过滤器枚举与清理（动态加载 fwpuclnt）
+│  │  ├─ Probe.cpp              --probe / --netprobe / --unlock / --winlist / --netclean
 │  │  └─ CtMain.cpp             外壳、消息循环、调度、热键
 │  └─ payload/                  注入载荷（无 CRT）
 │     ├─ payload.cpp            主循环、心跳、解锁
@@ -201,8 +227,12 @@ python tests/run_winguard_test.py   # 窗口守卫：拖动不再回弹
 5. **只针对 x86**：`PDelKeyB.exe` 是 x64，只结束、不注入。
 6. **自保护有边界**：DACL 只挡同用户身份的结束请求，挡不住 SYSTEM / 驱动 / Job Object；
    副作用是被保护的程序在任务管理器里“结束任务”会失败（重启恢复）。
-7. **网络层是“阻断下发”**：不删除已经装进内核的过滤器；那种情况需要重启，
-   或临时打开 `netStopDriver=1`。
+7. **网络层两条腿**：设备拦截挡新下发，`netCleanFilters` 删旧过滤器。后者只认厂商特征名
+   （`inspect` / `neicloud` / `wfp-traffic` / `mmcLimit`，以及带 classroom/teaching/课堂 限定词的 `lenovo`），
+   刻意不按裸 `lenovo` 匹配，避免误删 Lenovo Vantage 一类系统工具的规则。命名不在名单里时日志显示
+   `删除 0 条`，此时仍可能受限（可开 `netStopDriver=1`）。
+8. **辅助进程按子串识别**：黑屏 / 键盘锁用 `blacksl` / `pdelkey` 匹配。好处是厂商加后缀不会漏，
+   代价是理论上可能误伤同名第三方进程（这两个名字足够独特，实际风险很低）。
 8. **不做的事**：反监视、破解教师端 / 卸载口令、启停学生端、断网锁屏、驱动、自动更新、免杀。
 
 ---

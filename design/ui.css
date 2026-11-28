@@ -1,0 +1,393 @@
+/* =============================================================================
+   CloudTrainer 双目标 UI — 设计样例共用样式
+   视觉语言沿用 JiYuTrainer：状态色渐变头区、12px 圆角卡片、浅灰底 + 白卡。
+   所有尺寸按 1x 设计；截图用 2x devicePixelRatio，落到 GDI+ 时按 dpi/96 缩放。
+   ============================================================================= */
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --ink: #2A3140;
+  --ink2: #47526A;
+  --muted: #8A93A3;
+  --line: #EFF2F7;
+  --rowline: #F4F7FB;
+  --soft: #F5F8FC;
+  --green1: #00C853;
+  --green2: #1E8E00;
+  --amber1: #F5A623;
+  --amber2: #C97F00;
+  --blue1: #2EA4F0;
+  --blue2: #2E7FE0;
+  --gray1: #96A1AE;
+  --gray2: #6C7885;
+  --danger: #B33A2B;
+}
+
+html, body { height: 100%; }
+
+body {
+  font-family: "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+  color: var(--ink);
+  background:
+    radial-gradient(1100px 520px at 18% -10%, #F6FAFE 0%, rgba(246, 250, 254, 0) 60%),
+    linear-gradient(160deg, #EDF2F8 0%, #E4EAF2 58%, #DFE6EF 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  -webkit-font-smoothing: antialiased;
+}
+
+.stage { padding: 30px; }
+
+/* ── 窗口 ────────────────────────────────────────────────────────────────── */
+.win {
+  background: #F7F9FC;
+  border-radius: 16px;
+  box-shadow:
+    0 28px 64px rgba(15, 23, 42, .17),
+    0 2px 8px rgba(15, 23, 42, .07);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* ── 目标卡片 ────────────────────────────────────────────────────────────── */
+.panel {
+  background: #fff;
+  border: 1px solid #E9EEF6;
+  border-radius: 12px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, .04);
+}
+
+.hero {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 16px;
+  color: #fff;
+  overflow: hidden;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .16);
+}
+
+.hero::after {           /* 顶部一层极轻的高光，让大色块有体积感 */
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(255, 255, 255, .12) 0%, rgba(255, 255, 255, 0) 62%);
+  pointer-events: none;
+}
+
+.hero.green  { background: linear-gradient(135deg, var(--green1) 0%, var(--green2) 100%); }
+.hero.amber  { background: linear-gradient(135deg, var(--amber1) 0%, var(--amber2) 100%); }
+.hero.blue   { background: linear-gradient(135deg, var(--blue1) 0%, var(--blue2) 100%); }
+.hero.gray   { background: linear-gradient(135deg, var(--gray1) 0%, var(--gray2) 100%); }
+
+.ring {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, .52);
+  display: grid;
+  place-items: center;
+  position: relative;
+  z-index: 1;
+}
+
+.ring svg { width: 23px; height: 23px; }
+
+.id { position: relative; z-index: 1; min-width: 0; }
+
+.id h1 {
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: .2px;
+  white-space: nowrap;
+}
+
+.id p {
+  font-size: 11.5px;
+  color: rgba(255, 255, 255, .84);
+  margin-top: 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hero .meta {
+  position: relative;
+  z-index: 1;
+  margin-left: auto;
+  text-align: right;
+  font-size: 10.5px;
+  line-height: 1.55;
+  color: rgba(255, 255, 255, .86);
+  white-space: nowrap;
+}
+
+/* ── 按钮 ────────────────────────────────────────────────────────────────── */
+.actions {
+  display: flex;
+  gap: 8px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.btn {
+  font: inherit;
+  font-size: 12.5px;
+  height: 34px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  transition: background .15s, border-color .15s, color .15s;
+}
+
+.btn svg { width: 14px; height: 14px; }
+
+.btn-run   { flex: 1; background: #F4F7FB; border-color: #E6ECF5; color: #43506A; }
+.btn-run:hover { background: #EDF2F9; }
+.btn-start { flex: 1; background: #EAF8EF; border-color: #D3EFDD; color: #157A3C; }
+.btn-start:hover { background: #E0F5E8; }
+.btn-ghost { flex: 1.25; background: #fff; border-color: #E3E8F0; color: #5B6678; }
+.btn-ghost:hover { background: #F8FAFD; border-color: #D8DFEA; }
+
+/* ── 能力行 ──────────────────────────────────────────────────────────────── */
+.rows { list-style: none; display: flex; flex-direction: column; flex: 1; }
+
+.row {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr) auto 36px;
+  align-items: center;
+  gap: 10px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--rowline);
+  min-height: 0;
+}
+
+.row:last-child { border-bottom: 0; }
+.row:hover { background: #FAFCFE; }
+.btn:focus-visible, .btn-mini:focus-visible, .btn-restore:focus-visible {
+  outline: 2px solid #2E7FE0;
+  outline-offset: 2px;
+}
+
+.ico {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  background: #F3F7FC;
+  color: #5B6B85;
+  display: grid;
+  place-items: center;
+}
+
+.ico svg { width: 15px; height: 15px; }
+
+.nm {
+  font-size: 12.5px;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.st {
+  font-size: 10.5px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sw {
+  width: 36px;
+  height: 20px;
+  border-radius: 10px;
+  background: #DCE3ED;
+  position: relative;
+  justify-self: end;
+  flex: none;
+}
+
+.sw i {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, .22);
+}
+
+.sw.on { background: #22B14C; }
+.sw.on i { left: 18px; }
+
+.row.off .nm { color: #7E8797; }
+.row.off .st { color: #A6AEBB; }
+
+/* ── 底栏 ────────────────────────────────────────────────────────────────── */
+.foot {
+  height: 50px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 0 16px;
+  background: #fff;
+  border-top: 1px solid var(--line);
+}
+
+.foot .spacer { flex: 1; }
+
+.btn-restore {
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 8px;
+  border: 1px solid #F6DEDA;
+  background: #FDF3F1;
+  color: var(--danger);
+  font: inherit;
+  font-size: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.btn-restore svg { width: 14px; height: 14px; }
+
+.lnk {
+  font-size: 11.5px;
+  color: #8A93A3;
+  padding: 6px 4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.lnk svg { width: 13px; height: 13px; }
+
+.ver { font-size: 10.5px; color: #A9B1BE; margin-left: 2px; }
+
+/* ── 尺寸：方案一 双栏 ───────────────────────────────────────────────────── */
+.win-a { width: 880px; height: 560px; padding: 16px; }
+.win-a .panels { display: flex; gap: 14px; flex: 1; min-height: 0; }
+.win-a .panel { flex: 1; min-width: 0; }
+.win-a .hero { height: 100px; flex: none; }
+.win-a .row { height: 44px; }
+.win-a .foot { margin: 12px -16px -16px; height: 50px; }
+
+/* ── 尺寸：方案二 上下双卡 ───────────────────────────────────────────────── */
+.win-b { width: 440px; height: 780px; padding: 14px; }
+.win-b .panels { display: flex; flex-direction: column; gap: 12px; flex: 1; min-height: 0; }
+.win-b .panel { flex: 1; min-height: 0; }
+.win-b .hero { height: 80px; flex: none; padding: 0 14px; }
+.win-b .hero .ring { width: 40px; height: 40px; }
+.win-b .hero .ring svg { width: 21px; height: 21px; }
+.win-b .id h1 { font-size: 15px; }
+.win-b .id p { font-size: 11px; }
+.win-b .actions { padding: 6px 12px; }
+.win-b .btn { height: 31px; font-size: 12px; }
+.win-b .row { height: 31px; padding: 0 12px; gap: 8px; grid-template-columns: 24px minmax(0, 1fr) auto 36px; }
+.win-b .ico { width: 24px; height: 24px; border-radius: 7px; }
+.win-b .ico svg { width: 14px; height: 14px; }
+.win-b .nm { font-size: 12px; }
+.win-b .st { font-size: 10px; max-width: 132px; }
+.win-b .foot { margin: 12px -14px -14px; height: 46px; padding: 0 14px; }
+
+/* ── 尺寸：方案三 目标条 + 明细 ──────────────────────────────────────────── */
+.win-c { width: 440px; height: 620px; background: #fff; }
+.win-c .targets { padding: 12px 12px 0; }
+
+.tgt {
+  position: relative;
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px 10px 14px;
+  border-radius: 11px;
+  border: 1px solid transparent;
+}
+
+.tgt + .tgt { margin-top: 6px; }
+.tgt.active { background: #F5F9FE; border-color: #E2ECF9; }
+
+.tgt::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 10px;
+  bottom: 10px;
+  width: 3px;
+  border-radius: 2px;
+}
+
+.tgt.green::before { background: var(--green2); }
+.tgt.gray::before  { background: #98A2AF; }
+
+.avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: #fff;
+}
+
+.avatar svg { width: 19px; height: 19px; }
+.avatar.green { background: linear-gradient(135deg, var(--green1), var(--green2)); }
+.avatar.gray  { background: linear-gradient(135deg, var(--gray1), var(--gray2)); }
+
+.tgt .tname { font-size: 13.5px; font-weight: 600; white-space: nowrap; }
+.tgt .tstat { font-size: 10.5px; color: var(--muted); margin-top: 3px; }
+
+.btn-mini {
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 7px;
+  font: inherit;
+  font-size: 11.5px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid #E4EAF2;
+  background: #fff;
+  color: #5B6678;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.btn-mini svg { width: 13px; height: 13px; }
+.btn-mini.solid { background: #F4F7FB; border-color: #E6ECF5; color: #43506A; }
+.btn-mini.icon { width: 28px; padding: 0; justify-content: center; }
+.btn-mini.start { background: #EAF8EF; border-color: #D3EFDD; color: #157A3C; }
+.btn-mini.wide { padding: 0 10px; }
+
+.win-c .divider { height: 1px; background: var(--line); margin: 10px 0 0; }
+
+.listhead {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 12px 16px 6px;
+  font-size: 10.5px;
+  color: #98A1AF;
+}
+
+.dot { width: 6px; height: 6px; border-radius: 50%; background: var(--green2); }
+.dot.gray { background: #98A2AF; }
+
+.win-c .row { height: 54px; }
+.win-c .foot { margin-top: auto; }

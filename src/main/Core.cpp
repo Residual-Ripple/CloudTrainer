@@ -5,6 +5,8 @@
 #include "Core.h"
 
 #include <winreg.h>
+#include <shellapi.h>
+#include <shlobj.h>
 #include <aclapi.h>
 #include <algorithm>
 #include <cstdarg>
@@ -347,6 +349,23 @@ std::vector<DWORD> EnumPidsByName(const wchar_t* exeName) {
     return out;
 }
 
+std::vector<DWORD> EnumPidsByNameFuzzy(const wchar_t* key) {
+    std::vector<DWORD> out;
+    if (!key || !*key) return out;
+    std::wstring k = ToLower(key);
+    HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (snap == INVALID_HANDLE_VALUE) return out;
+    PROCESSENTRY32W pe{};
+    pe.dwSize = sizeof(pe);
+    if (Process32FirstW(snap, &pe)) {
+        do {
+            if (ToLower(pe.szExeFile).find(k) != std::wstring::npos) out.push_back(pe.th32ProcessID);
+        } while (Process32NextW(snap, &pe));
+    }
+    CloseHandle(snap);
+    return out;
+}
+
 std::string WideToUtf8(const std::wstring& s) {
     if (s.empty()) return std::string();
     int n = WideCharToMultiByte(CP_UTF8, 0, s.c_str(), (int)s.size(), nullptr, 0, nullptr, nullptr);
@@ -636,6 +655,8 @@ void Settings::Load(const std::wstring& path) {
         else if (k == L"netGuard")         netGuard = ParseBool(v, netGuard);
         else if (k == L"netKillLimit")     netKillLimit = ParseBool(v, netKillLimit);
         else if (k == L"netStopDriver")    netStopDriver = ParseBool(v, netStopDriver);
+        else if (k == L"netCleanFilters")  netCleanFilters = ParseBool(v, netCleanFilters);
+        else if (k == L"netCleanInterval") netCleanInterval = ParseInt(v, netCleanInterval);
     }
     if (fixWidth < 320) fixWidth = 320;
     if (fixHeight < 240) fixHeight = 240;
@@ -673,7 +694,10 @@ void Settings::Save(const std::wstring& path) const {
     t += L"# 发现 mmcLimitConsole（网络限制执行器）直接结束，不走弹窗\r\n";
     t += Fmt(L"netKillLimit=%d\r\n", netKillLimit ? 1 : 0);
     t += L"# 额外停掉 Inspect 驱动服务：更彻底，但会影响所有依赖它的功能，默认关\r\n";
-    t += Fmt(L"netStopDriver=%d\r\n\r\n", netStopDriver ? 1 : 0);
+    t += Fmt(L"netStopDriver=%d\r\n", netStopDriver ? 1 : 0);
+    t += L"# 主动删除厂商**已下发**的 WFP 过滤器（设备拦截只能挡新下发，这个补旧的）\r\n";
+    t += Fmt(L"netCleanFilters=%d\r\n", netCleanFilters ? 1 : 0);
+    t += Fmt(L"netCleanInterval=%d\r\n\r\n", netCleanInterval);
     t += L"# ── 广播窗口化 ──\r\n";
     t += Fmt(L"fixBroadcast=%d\r\n", fixBroadcast ? 1 : 0);
     t += Fmt(L"fixWidth=%d\r\n", fixWidth);
@@ -1010,6 +1034,76 @@ void VersionGuard::Evaluate(const std::wstring& dir) {
         level_ = EnvLevel::Degraded;
         detail_ = Fmt(L"%d/%d 匹配（版本未验证，功能照常启用）：%s", matched, total, miss.c_str());
     }
+}
+
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  进程管理
+//
+//  对应 LtsTrainer 的「结束 / 重启 / 指定位置」。工具自己不做守护，
+//  只提供一次性动作：结束、重启、把安装目录记到配置里。
+// ─────────────────────────────────────────────────────────────────────────────
+int KillStudentClient(bool includeHelpers) {
+    const wchar_t* kNames[] = {
+        target::kProcStudent,
+        target::kProcMultiRender,
+        L"MultiWindowsRender.exe",
+        target::kProcMulti,
+        target::kProcBlackSilent,
+        target::kProcPDelKeyB,
+    };
+    const int count = includeHelpers ? 6 : 1;
+    int killed = 0;
+    for (int i = 0; i < count; ++i) {
+        for (DWORD pid : EnumPidsByName(kNames[i])) {
+            DWORD err = 0;
+            if (TerminatePid(pid, &err)) ++killed;
+        }
+    }
+    return killed;
+}
+
+bool StartStudentClient(const std::wstring& dir, DWORD* err) {
+    if (err) *err = 0;
+    if (dir.empty()) { if (err) *err = ERROR_PATH_NOT_FOUND; return false; }
+
+    std::wstring exe = dir;
+    if (!exe.empty() && exe.back() != L'\\' && exe.back() != L'/') exe += L'\\';
+    exe += target::kProcStudent;
+    if (GetFileAttributesW(exe.c_str()) == INVALID_FILE_ATTRIBUTES) {
+        if (err) *err = ERROR_FILE_NOT_FOUND;
+        return false;
+    }
+
+    SHELLEXECUTEINFOW sei{};
+    sei.cbSize = sizeof(sei);
+    sei.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_FLAG_NO_UI;
+    sei.lpVerb = L"open";
+    sei.lpFile = exe.c_str();
+    sei.lpDirectory = dir.c_str();
+    sei.nShow = SW_SHOWNORMAL;
+    if (!ShellExecuteExW(&sei)) {
+        if (err) *err = GetLastError();
+        return false;
+    }
+    if (sei.hProcess) CloseHandle(sei.hProcess);
+    return true;
+}
+
+bool PickFolder(std::wstring* out, HWND owner) {
+    if (!out) return false;
+    wchar_t buf[MAX_PATH]{};
+    BROWSEINFOW bi{};
+    bi.hwndOwner = owner;
+    bi.lpszTitle = L"选择学生端安装目录（含 Student.exe）";
+    bi.ulFlags = BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE | BIF_USENEWUI;
+    PIDLIST_ABSOLUTE pidl = SHBrowseForFolderW(&bi);
+    if (!pidl) return false;
+    const bool ok = SHGetPathFromIDListW(pidl, buf) != FALSE;
+    CoTaskMemFree(pidl);
+    if (!ok) return false;
+    *out = buf;
+    return true;
 }
 
 } // namespace ct

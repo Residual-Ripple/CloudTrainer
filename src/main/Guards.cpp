@@ -285,12 +285,33 @@ std::wstring WindowFixer::StatusText() const {
 // ═════════════════════════════════════════════════════════════════════════════
 //  BlackGuard
 // ═════════════════════════════════════════════════════════════════════════════
+
+namespace {
+
+// 杀不掉（权限不足 / 被看护反复拉起）时的兜底：把它的窗口藏起来。
+// LtsTrainer 对黑屏窗也是这个思路 —— 结束进程 + 隐藏窗口，两条腿。
+BOOL CALLBACK HideProcWindows(HWND h, LPARAM lp) {
+    DWORD pid = 0;
+    GetWindowThreadProcessId(h, &pid);
+    if (pid != static_cast<DWORD>(lp)) return TRUE;
+
+    const LONG ex = GetWindowLongW(h, GWL_EXSTYLE);
+    if (ex & WS_EX_TOPMOST) SetWindowLongW(h, GWL_EXSTYLE, ex & ~WS_EX_TOPMOST);
+    ShowWindow(h, SW_HIDE);
+    SetWindowPos(h, nullptr, -32000, -32000, 8, 8,
+                 SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOSENDCHANGING);
+    return TRUE;
+}
+
+} // namespace
+
 void BlackGuard::Tick(bool enabled) {
     if (!enabled) return;
     uint64_t now = NowMs();
     if (now < backoffUntil_) return;
 
-    std::vector<DWORD> pids = EnumPidsByName(target::kProcBlackSilent);
+    // 用"blacksl"子串而不是精确名：厂商改版加后缀时精确匹配会漏掉整类窗口
+    std::vector<DWORD> pids = EnumPidsByNameFuzzy(L"blacksl");
     for (DWORD pid : pids) {
         if (pid == GetCurrentProcessId()) continue;
         DWORD err = 0;
@@ -299,7 +320,12 @@ void BlackGuard::Tick(bool enabled) {
             ++rateCount_;
             A().log.Info(L"已压制黑屏 pid=%lu 累计=%d", pid, (int)kills_);
         } else {
-            A().log.Warn(L"压制黑屏失败 pid=%lu err=%lu", pid, err);
+            // 杀不掉就退回“藏起来”：至少别挡着屏幕
+            const int hidden = static_cast<int>(kills_);
+            EnumWindows(&HideProcWindows, static_cast<LPARAM>(pid));
+            ++kills_;
+            A().log.Warn(L"压制黑屏失败 pid=%lu err=%lu，已改为隐藏窗口（累计 %d）",
+                         pid, err, hidden + 1);
         }
     }
 
@@ -330,7 +356,8 @@ std::wstring BlackGuard::StatusText() const {
 //  现在外部失败会被记下来，并让主程序改用进程内通道。
 // ═════════════════════════════════════════════════════════════════════════════
 void InputUnlocker::KillKeyboardLocks(bool enabled) {
-    std::vector<DWORD> kbPids = EnumPidsByName(target::kProcPDelKeyB);
+    // 同样用子串：PDelKeyB / PDelKey64 / PDelKey_x64 都归到同一类
+    std::vector<DWORD> kbPids = EnumPidsByNameFuzzy(L"pdelkey");
     kbPresent_ = !kbPids.empty();
     if (!enabled || kbPids.empty()) return;
 

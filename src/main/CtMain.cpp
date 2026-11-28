@@ -6,6 +6,7 @@
 //  只有注入工作线程例外（它只碰自己的队列和会话表，全部加锁）。
 // =============================================================================
 #include "Core.h"
+#include "NetClean.h"
 
 #include <shellapi.h>
 
@@ -403,6 +404,15 @@ void App::OnCommand(int id, int code) {
         case ID_BTN_RESTORE:
             RestoreAll(false);
             break;
+        case ID_TRAY_RESTARTST:
+            KillOrRestartStudent(true);
+            break;
+        case ID_TRAY_KILLST:
+            KillOrRestartStudent(false);
+            break;
+        case ID_TRAY_LOCATE:
+            LocateStudentDir();
+            break;
         case ID_TRAY_LOGDIR:
         case ID_BTN_LOGDIR:
             ShellExecuteW(nullptr, L"open", log.Dir().c_str(), nullptr, nullptr, SW_SHOWNORMAL);
@@ -511,6 +521,28 @@ void App::NetGuardTick(bool operational, uint64_t now) {
         }
     }
 
+    // 主动清理已经下发到内核的过滤器。设备拦截只管“新的下不来”，
+    // 这条管“已经下来的撤掉”——两者缺一不可。
+    if (cfg.netCleanFilters && now >= nextNetClean_) {
+        int sec = cfg.netCleanInterval;
+        if (sec < 5) sec = 5;
+        if (sec > 600) sec = 600;
+        nextNetClean_ = now + static_cast<uint64_t>(sec) * 1000;
+
+        NetCleanResult nr = NetCleanVendorFilters(false, false);
+        if (nr.matched > 0) netCleaned_ += nr.matched;
+        std::wstring suffix;
+        if (!nr.detail.empty()) suffix = L"（" + nr.detail + L"）";
+        if (nr.ran && (nr.matched > 0 || !netCleanLogged_)) {
+            log.Info(L"WFP 清理：删除 %d 条厂商过滤器，子层 %d 个%s",
+                     nr.matched, nr.subLayers, suffix.c_str());
+            netCleanLogged_ = true;
+        } else if (!nr.ran && !netCleanLogged_) {
+            log.Warn(L"WFP 清理不可用：%s", nr.detail.c_str());
+            netCleanLogged_ = true;
+        }
+    }
+
     if (cfg.netStopDriver && now >= nextDriverStop_) {
         nextDriverStop_ = now + 30000;
         SC_HANDLE scm = OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT);
@@ -534,6 +566,67 @@ void App::NetGuardTick(bool operational, uint64_t now) {
             CloseServiceHandle(scm);
         }
     }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  进程管理：结束 / 重启学生端
+//
+//  LtsTrainer 在卡片上直接放了这两个按钮。这里不占卡片位置，放在托盘菜单：
+//  都是破坏性操作，加一次确认更合适；被锁死时救命入口仍然是「立即解除控制」。
+// ─────────────────────────────────────────────────────────────────────────────
+void App::KillOrRestartStudent(bool restart) {
+    HWND owner = ui.StatusWnd();
+    const wchar_t* text = restart
+        ? L"将结束学生端全部进程，然后从安装目录重新启动 Student.exe。\n\n"
+          L"正在进行的广播与课堂控制会中断，确定继续？"
+        : L"将结束学生端全部进程（Student.exe 及其渲染 / 黑屏 / 键盘锁进程）。\n\n确定继续？";
+
+    if (MessageBoxW(owner ? owner : GetDesktopWindow(), text, L"CloudTrainer",
+                    MB_ICONWARNING | MB_YESNO | MB_DEFBUTTON2) != IDYES) {
+        return;
+    }
+
+    const int n = KillStudentClient(true);
+    log.Info(L"已结束学生端 %d 个进程", n);
+    if (!restart) return;
+
+    Sleep(600);
+    std::wstring dir = ver.InstallDir();
+    if (dir.empty()) loc.FindInstallDir(&dir, true);
+    DWORD err = 0;
+    if (StartStudentClient(dir, &err)) {
+        log.Info(L"已重新启动学生端：%s", dir.c_str());
+    } else {
+        log.Warn(L"重启学生端失败 err=%lu（目录：%s）", err, dir.c_str());
+        MessageBoxW(owner ? owner : GetDesktopWindow(),
+                    L"没能启动 Student.exe。请检查安装目录，或用「指定学生端位置」重新选择。",
+                    L"CloudTrainer", MB_ICONERROR | MB_OK);
+    }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  指定学生端安装目录
+// ─────────────────────────────────────────────────────────────────────────────
+void App::LocateStudentDir() {
+    std::wstring dir;
+    if (!PickFolder(&dir, ui.StatusWnd())) return;
+
+    std::wstring exe = dir;
+    if (!exe.empty() && exe.back() != L'\\') exe += L'\\';
+    exe += target::kProcStudent;
+    if (GetFileAttributesW(exe.c_str()) == INVALID_FILE_ATTRIBUTES) {
+        MessageBoxW(ui.StatusWnd(), L"这个目录里没有 Student.exe，请重新选择。",
+                    L"CloudTrainer", MB_ICONWARNING | MB_OK);
+        return;
+    }
+
+    cfg.installDirHint = dir;
+    cfg.Save(dataDir + L"\\config.ini");
+    loc.SetHint(dir);
+    loc.Refresh(true);
+    ver.Evaluate(dir);
+    log.Info(L"已指定学生端目录：%s", dir.c_str());
+    ShowStatus();
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -605,12 +698,25 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR, int nCmdShow) {
     LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
     bool probe = false, netprobe = false, unlockOnce = false, noElevate = false;
     bool uiPreview = false, winList = false;
-    std::wstring uiPreviewDir;
+    bool netCleanOnce = false, killSt = false, restartSt = false;
+    bool hidden = false, bugReport = false, quit = false;
+    std::wstring uiPreviewDir, locateDir;
+    bool hasLocate = false;
     for (int i = 1; i < argc; ++i) {
         if (_wcsicmp(argv[i], L"--probe") == 0) probe = true;
         else if (_wcsicmp(argv[i], L"--netprobe") == 0) netprobe = true;
         else if (_wcsicmp(argv[i], L"--unlock") == 0) unlockOnce = true;
         else if (_wcsicmp(argv[i], L"--winlist") == 0) winList = true;
+        else if (_wcsicmp(argv[i], L"--netclean") == 0) netCleanOnce = true;
+        else if (_wcsicmp(argv[i], L"--killst") == 0) killSt = true;
+        else if (_wcsicmp(argv[i], L"--restartst") == 0) restartSt = true;
+        else if (_wcsicmp(argv[i], L"--bugreport") == 0) bugReport = true;
+        else if (_wcsicmp(argv[i], L"--hidden") == 0 || _wcsicmp(argv[i], L"-hidden") == 0) hidden = true;
+        else if (_wcsicmp(argv[i], L"--quit") == 0) quit = true;
+        else if (_wcsicmp(argv[i], L"--locate") == 0) {
+            hasLocate = true;
+            if (i + 1 < argc) locateDir = argv[++i];
+        }
         else if (_wcsicmp(argv[i], L"--uipreview") == 0) {
             uiPreview = true;
             if (i + 1 < argc) uiPreviewDir = argv[++i];
@@ -620,6 +726,18 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR, int nCmdShow) {
     }
     if (argv) LocalFree(argv);
 
+    if (quit) {
+        // 让脚本 / 安装器能优雅退出一个已经在跑的实例（不依赖任务管理器）
+        HWND h = FindWindowW(kMsgClass, L"CloudTrainer");
+        if (!h) return 1;
+        PostMessageW(h, WM_COMMAND, ID_TRAY_EXIT, 0);
+        return 0;
+    }
+    if (bugReport) return RunBugReport();
+    if (netCleanOnce) return RunNetClean();
+    if (killSt) return RunKillStudentCmd();
+    if (restartSt) return RunRestartStudentCmd();
+    if (hasLocate) return RunLocateStudentCmd(locateDir.c_str());
     if (probe) return RunProbe();
     if (netprobe) return RunNetProbe();
     if (unlockOnce) return RunUnlockOnce();
@@ -647,6 +765,7 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR, int nCmdShow) {
     ULONG_PTR gdiToken = 0;
     const bool gdiOk = Gdiplus::GdiplusStartup(&gdiToken, &gdiIn, nullptr) == Gdiplus::Ok;
 
+    App::I().startHidden = hidden;
     int rc = App::I().Run(hInst, nCmdShow);
 
     if (gdiOk) Gdiplus::GdiplusShutdown(gdiToken);

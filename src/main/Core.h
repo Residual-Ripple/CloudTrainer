@@ -47,7 +47,7 @@ namespace ct {
 //  常量 / 消息
 // ─────────────────────────────────────────────────────────────────────────────
 inline constexpr wchar_t kAppName[]    = L"CloudTrainer";
-inline constexpr wchar_t kAppVersion[] = L"1.4.0";
+inline constexpr wchar_t kAppVersion[] = L"1.5.1";
 inline constexpr wchar_t kInstanceEvent[] = L"Local\\CloudTrainer.Instance";
 
 enum : UINT {
@@ -65,6 +65,9 @@ enum CmdId : int {
     ID_TRAY_LOGDIR,
     ID_TRAY_ABOUT,
     ID_TRAY_EXIT,
+    ID_TRAY_RESTARTST,       // 重启学生端
+    ID_TRAY_KILLST,          // 结束学生端
+    ID_TRAY_LOCATE,          // 指定学生端位置
 
     ID_TOGGLE_BASE = 200,          // +0..7 能力开关
     ID_TOGGLE_END  = 208,
@@ -112,6 +115,11 @@ bool ReadAllBytes(const std::wstring& path, std::vector<uint8_t>* out);
 uint64_t NowMs();
 bool IsElevated();
 bool HardenSelf(std::wstring* why);   // DACL 拒绝 PROCESS_TERMINATE
+
+// 进程管理（对应 LtsTrainer 的「结束 / 重启 / 指定位置」）
+int  KillStudentClient(bool includeHelpers);                  // 返回成功结束的进程数
+bool StartStudentClient(const std::wstring& dir, DWORD* err); // 从安装目录拉起 Student.exe
+bool PickFolder(std::wstring* out, HWND owner);               // 选目录（shell32，不引新依赖）
 // 广播窗口判定（窗口修正与 --winlist 共用同一套规则）
 bool IsBroadcastWindowEx(HWND hwnd, RECT* monRect, std::wstring* why);
 bool EnablePrivilege(const wchar_t* name);
@@ -120,6 +128,9 @@ std::wstring ProcessImagePath(DWORD pid);
 std::wstring ProcessBaseName(DWORD pid);
 bool TerminatePid(DWORD pid, DWORD* lastErr);
 std::vector<DWORD> EnumPidsByName(const wchar_t* exeName);
+// 按**子串**匹配进程名：厂商改版常给辅助进程加后缀（BlackSlient_x64.exe），
+// 精确匹配会漏；只用在黑屏 / 键盘锁这类"名字足够独特"的辅助进程上。
+std::vector<DWORD> EnumPidsByNameFuzzy(const wchar_t* key);
 
 std::string  WideToUtf8(const std::wstring& s);
 std::wstring Utf8ToWide(const std::string& s);
@@ -184,6 +195,8 @@ struct Settings {
     bool netGuard         = true;   // 拒绝打开 \\.\Inspect / 拒绝其 IOCTL
     bool netKillLimit     = true;   // 发现 mmcLimitConsole 直接结束（网络限制执行器）
     bool netStopDriver    = false;  // 额外停掉 Inspect 驱动服务（更彻底，默认关）
+    bool netCleanFilters  = true;   // 主动删除厂商**已下发**的 WFP 过滤器（事后补救）
+    int  netCleanInterval = 10;     // 清理间隔（秒），5~600
     bool strictVersion    = false;  // 1 = 指纹不符就降只读
 
     void Load(const std::wstring& path);
@@ -532,6 +545,8 @@ public:
     void RestoreAll(bool exitAfter);
     void UnlockControlNow(bool announce);   // 立即抢回键鼠控制
     void NetGuardTick(bool operational, uint64_t now);   // 网络限制的反制
+    void KillOrRestartStudent(bool restart);             // 托盘：结束 / 重启学生端
+    void LocateStudentDir();                             // 托盘：指定安装目录
     void DecideGate(int decision);
     void RequestRestoreHotkey();     // Ctrl+Alt+H：3 秒内两次才执行
 
@@ -546,6 +561,7 @@ public:
     Ui             ui;
     std::wstring   dataDir;
     HINSTANCE      hInst = nullptr;
+    bool           startHidden = false;   // --hidden：启动不弹窗
     HWND           msgWnd = nullptr;
     bool           quitting = false;
     bool           mouseActive = false;
@@ -564,7 +580,10 @@ private:
     uint64_t nextShield_ = 0;
     uint64_t nextNet_ = 0;
     uint64_t nextDriverStop_ = 0;
+    uint64_t nextNetClean_ = 0;
     int      netKills_ = 0;
+    int      netCleaned_ = 0;
+    bool     netCleanLogged_ = false;
     bool     driverStopLogged_ = false;
     uint64_t nextInProc_ = 0;          // 进程内解锁请求节流
     std::set<DWORD> shieldedPids_;
@@ -584,5 +603,10 @@ int RunNetProbe();    // --netprobe：网络受限的成因
 int RunUnlockOnce();  // --unlock：不带界面，一次性解除键鼠锁
 int RunUiPreview(const wchar_t* outDir);  // --uipreview：把自绘界面渲染成 PNG
 int RunWinList();                          // --winlist：列出所有可见窗口 + 广播判定
+int RunNetClean();                         // --netclean：一次性清理厂商 WFP 过滤器
+int RunKillStudentCmd();                   // --killst：结束学生端
+int RunRestartStudentCmd();                // --restartst：结束并重新拉起学生端
+int RunLocateStudentCmd(const wchar_t* d); // --locate <dir>：写入安装目录
+int RunBugReport();                        // --bugreport：生成支持包
 
 } // namespace ct

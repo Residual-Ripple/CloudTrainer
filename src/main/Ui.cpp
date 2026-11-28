@@ -310,6 +310,10 @@ void Ui::ShowMenu(POINT pt) {
         AppendMenuW(menu, flags, ID_TOGGLE_BASE + i, CapName(i));
     }
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(menu, MF_STRING, ID_TRAY_RESTARTST, L"重启学生端");
+    AppendMenuW(menu, MF_STRING, ID_TRAY_KILLST, L"结束学生端");
+    AppendMenuW(menu, MF_STRING, ID_TRAY_LOCATE, L"指定学生端位置…");
+    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(menu, MF_STRING, ID_TRAY_RESTORE, L"全部还原");
     AppendMenuW(menu, MF_STRING, ID_TRAY_LOGDIR, L"打开日志目录");
     AppendMenuW(menu, MF_STRING, ID_TRAY_ABOUT, L"关于");
@@ -426,7 +430,7 @@ void Ui::CreateStatus() {
 
     BuildModel();
     PaintStatus();          // 分层窗口必须先 UpdateLayeredWindow 才有内容
-    ShowWindow(statusWnd_, SW_SHOWNA);
+    if (!A().startHidden) ShowWindow(statusWnd_, SW_SHOWNA);
 }
 
 int Ui::HitTest(int x, int y) const {

@@ -91,3 +91,13 @@ Lock: cmp [esp+4],0 ; je end ; CreateThread(...) ; end: ret
 | `rep.gateCalls` 等诊断计数 | 没有它就无法判断"IAT hook 到底有没有被调用" |
 | 载荷里 `SafeRead` / `ClearHookHandle` | 载荷跑在别人家里，任何野指针都会让目标进程消失；读写 `g_hHook` 前先 `VirtualQuery` |
 | `protectUserApps` 开关 | 计划书的 G5 只保护固定 pid，挡不住教师端"关闭某个应用"；扩成"非厂商、非系统的用户程序" |
+
+## 1.5.0 增补（对齐 LtsTrainer 的能力）
+
+| 项 | 位置 | 说明 |
+|---|---|---|
+| WFP 过滤器主动清理 | `src/main/NetClean.{h,cpp}` | 动态加载 fwpuclnt，按厂商特征名删除已下发的过滤器；排除系统 provider；dry-run 供 `--netprobe` 使用 |
+| 进程管理 | `Core.cpp` / `CtMain.cpp` / `Ui.cpp` | 托盘与 CLI：结束 / 重启 / 指定学生端位置 |
+| 黑屏兜底 | `Guards.cpp` | 结束失败时隐藏窗口并移出屏幕 |
+
+对照与取舍见 [COMPARISON-lxtctrainer.md](COMPARISON-lxtctrainer.md)。

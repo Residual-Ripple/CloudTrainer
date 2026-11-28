@@ -25,6 +25,7 @@ inline constexpr wchar_t kProcStartup[]      = L"Startup.exe";        // 持久�
 
 // ── 模块 / 导出 ─────────────────────────────────────────────────────────────
 inline constexpr wchar_t kModHookLib[]  = L"HookLib.dll";   // 鼠标锁宿主，导出 Lock / SetMouseFilter
+inline constexpr wchar_t kModStudentLogic[] = L"StudentLogic.dll"; // 学生端同目录标记 / 注入宿主模块
 inline constexpr char    kFnLock[]      = "Lock";
 
 // HookLib 内部结构（版本相关，仅作为 Lock 导出不可用时的兜底）
